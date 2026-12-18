@@ -1,4 +1,4 @@
-"""Rhythm IAMR (Chen et al., arXiv 2603.02856, Sec. IV-A and App. V-A) for two G1 + Inspire robots.
+"""Rhythm IAMR (Chen et al., arXiv 2603.02856v3, Sec. III-A and App. A) for two G1 + Inspire robots.
 
     J(q_t) = w_self J_self + w_inter J_inter + w_reg J_reg
     J_self  = sum_k |L_k(f(q^k)) - L_k(P_ind^k)|^2 + lambda_rot sum_b |theta_b(q^k) (-) theta_b^src|^2

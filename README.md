@@ -5,12 +5,15 @@ Inspire hands. The package contains unofficial reproductions of two published me
 
 | method | paper | what it preserves |
 |---|---|---|
-| **SCAR** | *OmniInteract*, arXiv [2610.26043](https://arxiv.org/abs/2610.26043), Sec. 3 and App. A | 4,096 corresponded surface points per person: contacts, the near-field geometry around them, and body pose |
-| **Rhythm IAMR** | *Rhythm*, Chen et al., arXiv [2603.02856](https://arxiv.org/abs/2603.02856), Sec. IV-A and App. V-A | an interaction mesh over 21 keypoints per person: per-person Laplacian shape and distance-weighted cross-person edges |
+| **SCAR** | *OmniInteract*, arXiv [2610.26043](https://arxiv.org/abs/2610.26043), Sec. 3, App. A, Tables 4-5 | 4,096 corresponded surface points per person: contacts, the near-field geometry around them, and body pose |
+| **Rhythm IAMR** | *Rhythm*, Chen et al., arXiv [2603.02856](https://arxiv.org/abs/2603.02856) (v3), Sec. III-A and App. A | an interaction mesh over 21 keypoints per person: per-person Laplacian shape and distance-weighted cross-person edges |
 
-Neither paper has released code. Everything here was rebuilt from the papers. Where a paper leaves something
-unspecified, the gap is filled with a documented choice ([docs/scar.md](docs/scar.md), [docs/rhythm.md](docs/rhythm.md)).
-This is **not** the authors' code, and results may differ from theirs.
+> [!IMPORTANT]
+> **This is an unofficial reproduction.** It is not the authors' code, and the authors of OmniInteract and Rhythm did
+> not write, review or endorse it. Neither paper has released code, so both methods were rebuilt from the paper text
+> alone. Where a paper leaves a setting unstated, the value here is our inference. Every such setting is marked as
+> inferred, in the code and in the docs (see [What is from the papers and what is inferred](#what-is-from-the-papers-and-what-is-inferred)).
+> Results may differ from the authors' implementations.
 
 Both methods solve each frame as a sequential QP over both robots at once: 2 × (6-DoF base + 29 joints). Robot-robot,
 self and floor collisions are linearised constraints. The solver is [Clarabel](https://clarabel.org), and kinematics
@@ -84,8 +87,8 @@ The per-robot arrays are float32 copies of `qpos`. Person 1 of the recording dri
 The robot is the Unitree G1 (29 DoF) with Inspire RH56 DFQ hands, in
 [src/dualretarget/robot/assets/g1_inspire](src/dualretarget/robot/assets/g1_inspire) (BSD-3-Clause, Unitree Robotics).
 Neither method optimises the fingers; they are inputs to both.
-* SCAR uses open hands, as the paper does.
-* Rhythm uses the people's measured fingers by default.
+* SCAR holds the Inspire hands open. The paper's G1 has no actuated hands, so this is our closest equivalent.
+* Rhythm uses the people's measured fingers by default. The paper does not say, so this is our choice.
 * Pass `hands=` (T, 2, 12) to `retarget` to supply your own.
 
 ## Methods in one paragraph each
@@ -116,12 +119,52 @@ switches all three off:
 
 See [docs/rhythm.md](docs/rhythm.md).
 
+## What is from the papers and what is inferred
+
+Both implementations are unofficial. [docs/scar.md](docs/scar.md#what-is-from-the-paper-and-what-is-inferred) and
+[docs/rhythm.md](docs/rhythm.md) list every setting with its source. Each field of `SCARConfig` and `RhythmConfig` is
+tagged the same way in the code: a place in the paper (such as `Table 4` or `App. A.2`) or `inferred`.
+
+**SCAR.** OmniInteract's appendix is detailed (App. A.2, Tables 4-5, Algorithm 1), so almost every number comes from
+the paper. That covers:
+- the objective weights, contact and context thresholds, and budgets;
+- the SQP, its constraints, margins and tolerances;
+- the speed limits, iteration counts and line-search rule;
+- the region pose weights.
+
+Inferred:
+- how SMPL-X vertices are assigned to the 19 regions;
+- the formula for the target normals;
+- which robot foot points serve as anchors;
+- the details of the first-frame pose;
+- the source floor height;
+- two numerical tolerances.
+
+Deviations, forced by what is not available:
+- **Correspondence:** UMR's learned network is not released, so UMR's losses are optimised directly.
+- **Hands:** the paper's G1 has no actuated hands, so the Inspire hands are held open.
+- **Frame rate:** 50 Hz instead of 30 Hz.
+- **Body model:** the neutral SMPL-X model instead of the gendered fits.
+
+**Rhythm.** The paper states the formulation and the four objective weights (w_self 2.0, w_inter 10.0, w_reg 0.1,
+λ_rot 0.1). Everything else is inferred:
+- the 21 keypoints;
+- how the interaction meshes are built (Delaunay) and weighted;
+- the stiffness parameters ω_max and γ;
+- the four orientation links;
+- the collision and foot-stick tolerances, and how foot contact is detected;
+- the trust region size and shape;
+- the number of SQP iterations per frame (the paper's Algorithm 1 shows a single QP per frame);
+- the hands and the frame rate.
+
+Clarabel replaces the paper's CVXPY/OSQP. The three corrections above are additions of this package.
+
 ## Results
 
 The table covers the 20 contact windows (hug, pat on back, support with hand) of the 24 Inter-X windows listed in
 [benchmarks/interx_contact24.json](benchmarks/interx_contact24.json). The other 4 are handshakes, reported separately in
 [docs/results.md](docs/results.md). Metrics follow OmniInteract App. C.3 and are computed on the 4,096 surface slots,
-with CIE and NGE in % of the robot height. `examples/benchmark.py` reruns the protocol.
+with CIE and NGE in % of the paper's body scale s_body = 1.32 m. `examples/benchmark.py` reruns the protocol.
 
 | | CIE ↓ | NGE ↓ | C-F1 ↑ | MPD (mean of per-recording max) | valid frames |
 |---|---|---|---|---|---|

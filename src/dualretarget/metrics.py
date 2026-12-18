@@ -1,9 +1,10 @@
 """Interaction metrics of OmniInteract (App. C.3) on the 4,096 corresponded surface slots of each person and robot.
 
 * CIE, contact interface error: over source slot pairs (person 1, person 2) closer than tau_c = 2 cm, the mean of
-  |(x1_i - x2_j) - (h1_i - h2_j)|, in % of the robot height (``S_BODY``).
+  |(x1_i - x2_j) - (h1_i - h2_j)|, in % of the body scale s_body = 1.32 m (``S_BODY``).
 * NGE, near-field geometry error: the same deviation over pairs within tau_n = 15 cm that are not contact pairs (and
-  whose endpoints are not both contact endpoints), on every second frame.
+  whose endpoints are not both contact endpoints). Evaluated on every second frame (``NGE_STRIDE``, our
+  choice to bound cost; the paper describes no subsampling).
 * C-F1: F1 of the set of (region, region) pairs in contact (< tau_c) on the robots against the source, pooled.
 * MPD: deepest robot A-B penetration.
 
@@ -21,9 +22,9 @@ from .robot.model import DualG1
 from .scar.correspondence import RobotSlots, SurfaceCorrespondence
 from .scar.source import slots_from_vertices
 
-S_BODY = 1.32                 # m, normaliser of CIE and NGE (G1 height)
-TAU_C, TAU_N = 0.02, 0.15
-NGE_STRIDE = 2
+S_BODY = 1.32                 # m, normaliser of CIE and NGE (App. C.3, "canonical humanoid body scale")
+TAU_C, TAU_N = 0.02, 0.15     # m, contact and near-field thresholds (App. C.3)
+NGE_STRIDE = 2                # inferred: NGE on every second frame
 
 
 def robot_surface(result: RetargetResult, robot: DualG1, slots: RobotSlots) -> np.ndarray:

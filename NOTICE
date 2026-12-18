@@ -3,6 +3,9 @@ Copyright 2026 The dualretarget authors
 
 This product's source code is licensed under the Apache License, Version 2.0 (LICENSE).
 
+This is an unofficial reproduction of SCAR (OmniInteract, arXiv 2610.26043) and Rhythm IAMR (arXiv 2603.02856),
+written from the papers. It is not affiliated with, reviewed or endorsed by the authors of those papers.
+
 Third-party material distributed with it:
 
 * src/dualretarget/robot/assets/g1_inspire/ - Unitree G1 (29 DoF) model and meshes with Inspire RH56 DFQ hands, derived
