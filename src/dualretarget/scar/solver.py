@@ -116,80 +116,82 @@ class SCAR:
         """Weighted residual e (||e||^2 is the objective), its Jacobian J and per-term costs at the current state."""
         cfg, nv, slots = self.config, self.nv, self.slots
         es, Js, parts = [], [], {}
-        idx_needed = [set(), set()]
-        for a in (0, 1):
-            idx_needed[a].update(src.pose_sets[a].tolist())
         C, X = src.contacts[t], src.contexts[t]
-        idx_needed[0].update(C.i.tolist())
-        idx_needed[1].update(C.j.tolist())
-        for a, i, nb in zip(X.actor, X.centre, X.neighbours):
-            idx_needed[a].add(int(i))
-            idx_needed[1 - a].update(int(j) for j in nb if j >= 0)
-        for (a, _), (_, sl) in anchors.items():
-            idx_needed[a].update(sl.tolist())
-        pos, nrm, jac, njac = [{}, {}], [{}, {}], [{}, {}], [{}, {}]
-        Jp = Jr = None
-        if need_jac:
-            bodies = np.concatenate([slots.body[a][sorted(idx_needed[a])] for a in (0, 1)])
-            Jp, Jr = slots.body_jacobians(bodies)
+        # the slots each robot needs this frame, sorted: pose sets, contact endpoints, context centres and
+        # neighbours, stance-foot anchors
+        need = [[src.pose_sets[0], C.i], [src.pose_sets[1], C.j]]
         for a in (0, 1):
-            idx = np.array(sorted(idx_needed[a]), np.int64)
-            P, Nw = slots.world(a, idx)
-            for k, i in enumerate(idx):
-                pos[a][int(i)] = P[k]
-                nrm[a][int(i)] = Nw[k]
-            if need_jac:
-                JJ = slots.point_jacobians(a, idx, P, Jp, Jr)
-                for k, i in enumerate(idx):
-                    jac[a][int(i)] = JJ[k]
-                ps = src.pose_sets[a]
-                NJ = slots.normal_jacobians(a, ps, np.stack([nrm[a][int(i)] for i in ps]), Jr)
-                for k, i in enumerate(ps):
-                    njac[a][int(i)] = NJ[k]
+            mine = X.actor == a
+            nb = X.neighbours[mine]
+            need[a].append(X.centre[mine])
+            need[1 - a].append(nb[nb >= 0])
+        for (a, _), (_, sl) in anchors.items():
+            need[a].append(sl)
+        idx = [np.unique(np.concatenate([np.asarray(x, np.int64).ravel() for x in need[a]])) for a in (0, 1)]
+        P, Nw = zip(*(slots.world(a, idx[a]) for a in (0, 1)))
+
+        def row(a, ids):
+            """Rows of robot a's arrays (P[a], Nw[a], JJ[a]) holding the given slot ids."""
+            return np.searchsorted(idx[a], ids)
+
+        if need_jac:
+            Jp, Jr = slots.body_jacobians(np.concatenate([slots.body[a][idx[a]] for a in (0, 1)]))
+            JJ = [slots.point_jacobians(a, idx[a], P[a], Jp, Jr) for a in (0, 1)]
         # 1. pose (Eq. 11): region-weighted slot positions and normals
         cost = 0.0
         for a in (0, 1):
             ps = src.pose_sets[a]
-            x = np.stack([pos[a][int(i)] for i in ps])
-            n = np.stack([nrm[a][int(i)] for i in ps])
-            rp = np.sqrt(src.w_pos[a])[:, None] * (x - src.slots[t, a, ps])
-            rn = np.sqrt(src.w_normal[a])[:, None] * (n - src.target_normals[a][t])
+            k = row(a, ps)
+            rp = np.sqrt(src.w_pos[a])[:, None] * (P[a][k] - src.slots[t, a, ps])
+            rn = np.sqrt(src.w_normal[a])[:, None] * (Nw[a][k] - src.target_normals[a][t])
             es += [rp.ravel(), rn.ravel()]
             cost += float((rp ** 2).sum() + (rn ** 2).sum())
             if need_jac:
-                Jx = np.stack([jac[a][int(i)] for i in ps])
-                Jn = np.stack([njac[a][int(i)] for i in ps])
-                Js.append((np.sqrt(src.w_pos[a])[:, None, None] * Jx).reshape(-1, nv))
+                Jn = slots.normal_jacobians(a, ps, Nw[a][k], Jr)
+                Js.append((np.sqrt(src.w_pos[a])[:, None, None] * JJ[a][k]).reshape(-1, nv))
                 Js.append((np.sqrt(src.w_normal[a])[:, None, None] * Jn).reshape(-1, nv))
         parts["pose"] = cost
         # 2. contact interface (Eqs. 12-13): preserve the demonstrated offset of every contact pair
         cost = 0.0
         if len(C.i):
+            ki, kj = row(0, C.i), row(1, C.j)
             w = np.sqrt(cfg.lambda_contact * C.alpha)[:, None]
-            dr = np.stack([pos[0][int(i)] for i in C.i]) - np.stack([pos[1][int(j)] for j in C.j])
-            r = w * (dr - C.offset)
+            r = w * ((P[0][ki] - P[1][kj]) - C.offset)
             es.append(r.ravel())
             cost = float((r ** 2).sum())
             if need_jac:
-                JJ = np.stack([jac[0][int(i)] for i in C.i]) - np.stack([jac[1][int(j)] for j in C.j])
-                Js.append((w[:, :, None] * JJ).reshape(-1, nv))
+                Js.append((w[:, :, None] * (JJ[0][ki] - JJ[1][kj])).reshape(-1, nv))
         parts["contact"] = cost
         # 3. near-field context (Eqs. 14-17): Laplacian coordinates of each centre against the other body
         cost = 0.0
         if len(X.centre):
-            rows, jrows = [], []
-            for a, i, nb, om, be, Lh in zip(X.actor, X.centre, X.neighbours, X.omega, X.beta, X.target):
-                ok = nb >= 0
-                L = pos[a][int(i)] - sum(o * pos[1 - a][int(j)] for j, o in zip(nb[ok], om[ok]))
-                rows.append(np.sqrt(cfg.lambda_context * be) * (L - Lh))
+            m, K = X.neighbours.shape
+            valid = X.neighbours >= 0                       # padding is trailing and has zero weight
+            om = np.where(valid, X.omega, 0.0)
+            centre, nbp = np.empty((m, 3)), np.zeros((m, K, 3))
+            if need_jac:
+                jcentre, nbj = np.empty((m, 3, nv)), np.zeros((m, K, 3, nv))
+            for a in (0, 1):
+                mine = X.actor == a
+                centre[mine] = P[a][row(a, X.centre[mine])]
+                sel = mine[:, None] & valid
+                nbp[sel] = P[1 - a][row(1 - a, X.neighbours[sel])]
                 if need_jac:
-                    JL = jac[a][int(i)] - sum(o * jac[1 - a][int(j)] for j, o in zip(nb[ok], om[ok]))
-                    jrows.append(np.sqrt(cfg.lambda_context * be) * JL)
-            r = np.stack(rows)
+                    jcentre[mine] = JJ[a][row(a, X.centre[mine])]
+                    nbj[sel] = JJ[1 - a][row(1 - a, X.neighbours[sel])]
+            # sum over neighbours in their stored order, exactly as a running sum (padding adds exact zeros)
+            acc = 0
+            for k in range(K):
+                acc = acc + om[:, k, None] * nbp[:, k]
+            w = np.sqrt(cfg.lambda_context * X.beta)
+            r = w[:, None] * ((centre - acc) - X.target)
             es.append(r.ravel())
             cost = float((r ** 2).sum())
             if need_jac:
-                Js.append(np.stack(jrows).reshape(-1, nv))
+                jacc = 0
+                for k in range(K):
+                    jacc = jacc + om[:, k, None, None] * nbj[:, k]
+                Js.append((w[:, None, None] * (jcentre - jacc)).reshape(-1, nv))
         parts["context"] = cost
         # 4. temporal (Eq. 18), omitted at the first frame
         cost = 0.0
@@ -205,11 +207,12 @@ class SCAR:
         cost = 0.0
         for (a, _), (xbar, sl) in anchors.items():
             w = np.sqrt(cfg.lambda_foot / len(sl))
-            r = w * (np.stack([pos[a][int(i)] for i in sl]) - xbar)
+            k = row(a, sl)
+            r = w * (P[a][k] - xbar)
             es.append(r.ravel())
             cost += float((r ** 2).sum())
             if need_jac:
-                Js.append((w * np.stack([jac[a][int(i)] for i in sl])).reshape(-1, nv))
+                Js.append((w * JJ[a][k]).reshape(-1, nv))
         parts["foot"] = cost
         e = np.concatenate(es)
         J = np.concatenate(Js) if need_jac else None

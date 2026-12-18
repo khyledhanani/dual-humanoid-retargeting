@@ -79,24 +79,23 @@ class RobotSlots:
         return np.einsum("kab,kb->ka", R, lp) + d.xpos[b], np.einsum("kab,kb->ka", R, ln)
 
     def body_jacobians(self, bodies):
-        """Translational and rotational Jacobians (3, 70) of each distinct body."""
+        """Translational and rotational Jacobians of the given bodies, as (nbody, 3, 70) tables indexed by body id.
+
+        Only the rows of the requested bodies are filled.
+        """
         m, d, active = self.robot.model, self.robot.data, self.robot.active
-        Jp, Jr = {}, {}
+        Jp, Jr = np.zeros((m.nbody, 3, len(active))), np.zeros((m.nbody, 3, len(active)))
         for b in np.unique(bodies):
             self._mujoco.mj_jacBody(m, d, self._jacp, self._jacr, int(b))
-            Jp[int(b)] = self._jacp[:, active].copy()
-            Jr[int(b)] = self._jacr[:, active].copy()
+            Jp[b] = self._jacp[:, active]
+            Jr[b] = self._jacr[:, active]
         return Jp, Jr
 
     def point_jacobians(self, r, idx, X, Jp, Jr):
         """(k, 3, 70) Jacobians of slot points X (k, 3): J = Jp - [x - p_b]x Jr."""
         b = self.body[r][idx]
-        P = np.stack([Jp[int(x)] for x in b])
-        Rr = np.stack([Jr[int(x)] for x in b])
-        return P - skew(X - self.robot.data.xpos[b]) @ Rr
+        return Jp[b] - skew(X - self.robot.data.xpos[b]) @ Jr[b]
 
     def normal_jacobians(self, r, idx, N, Jr):
         """(k, 3, 70) Jacobians of slot normals N (k, 3): dn = w x n = -[n]x w."""
-        b = self.body[r][idx]
-        Rr = np.stack([Jr[int(x)] for x in b])
-        return -skew(N) @ Rr
+        return -skew(N) @ Jr[self.body[r][idx]]

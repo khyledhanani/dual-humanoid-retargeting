@@ -16,23 +16,45 @@ def _progress(every: int):
     return callback
 
 
-def cmd_retarget(a) -> None:
-    from .human.interx import InterXPair
+def _make_solver(a):
     if a.method == "scar":
-        if not a.smplx:
-            sys.exit("SCAR needs the SMPL-X models: --smplx folder/with/SMPLX_NEUTRAL.npz (+ SMPLX_MALE/FEMALE.npz)")
         from .scar import SCAR, SCARConfig
-        solver = SCAR(smplx_model=a.smplx, config=SCARConfig())
-    else:
-        from .rhythm import Rhythm, RhythmConfig
-        solver = Rhythm(RhythmConfig.literal() if a.literal else RhythmConfig(gamma=a.gamma))
-    for rid in a.recordings:
-        pair = InterXPair.load(a.data, rid)
-        t0 = time.time()
-        result = solver.retarget(pair, n_frames=a.frames, start=a.start, callback=_progress(a.log_every))
-        path = result.save(Path(a.out) / f"{rid}_{result.method}.npz")
-        print(f"{rid}: {len(result)} frames in {time.time() - t0:.0f} s, valid {100 * result.valid_fraction:.1f}%, "
-              f"max penetration {1000 * result.max_penetration:.1f} mm -> {path}", flush=True)
+        return SCAR(smplx_model=a.smplx, config=SCARConfig())
+    from .rhythm import Rhythm, RhythmConfig
+    return Rhythm(RhythmConfig.literal() if a.literal else RhythmConfig(gamma=a.gamma))
+
+
+_WORKER_SOLVER = None
+
+
+def _init_worker(a) -> None:
+    global _WORKER_SOLVER
+    _WORKER_SOLVER = _make_solver(a)
+
+
+def _retarget_one(job) -> str:
+    from .human.interx import InterXPair
+    a, rid, solver = job[0], job[1], job[2] if len(job) > 2 else _WORKER_SOLVER
+    pair = InterXPair.load(a.data, rid)
+    t0 = time.time()
+    result = solver.retarget(pair, n_frames=a.frames, start=a.start, callback=_progress(a.log_every))
+    path = result.save(Path(a.out) / f"{rid}_{result.method}.npz")
+    return (f"{rid}: {len(result)} frames in {time.time() - t0:.0f} s, valid {100 * result.valid_fraction:.1f}%, "
+            f"max penetration {1000 * result.max_penetration:.1f} mm -> {path}")
+
+
+def cmd_retarget(a) -> None:
+    if a.method == "scar" and not a.smplx:
+        sys.exit("SCAR needs the SMPL-X models: --smplx folder/with/SMPLX_NEUTRAL.npz (+ SMPLX_MALE/FEMALE.npz)")
+    workers = min(a.workers, len(a.recordings))
+    if workers <= 1:
+        solver = _make_solver(a)
+        for rid in a.recordings:
+            print(_retarget_one((a, rid, solver)), flush=True)
+        return
+    from .parallel import run_parallel
+    for line in run_parallel(_retarget_one, [(a, rid) for rid in a.recordings], workers, _init_worker, (a,)):
+        print(line, flush=True)
 
 
 def cmd_evaluate(a) -> None:
@@ -102,6 +124,8 @@ def main(argv=None) -> None:
     p.add_argument("--literal", action="store_true", help="Rhythm exactly as published (no corrections)")
     p.add_argument("--gamma", type=float, default=5.0, help="Rhythm cross-edge decay (1/m)")
     p.add_argument("--log-every", type=int, default=0, help="print solver progress every N frames")
+    p.add_argument("--workers", type=int, default=1,
+                   help="solve this many recordings at once, one single-threaded process each (e.g. one per core)")
     p.set_defaults(func=cmd_retarget)
 
     p = sub.add_parser("evaluate", help="CIE / NGE / C-F1 / MPD of saved results")

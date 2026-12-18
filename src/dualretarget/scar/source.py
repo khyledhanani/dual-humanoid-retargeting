@@ -105,8 +105,11 @@ def build_contacts(h, region, config: SCARConfig, prev: ContactSet | None = None
     """
     H1, H2 = h[0], h[1]
     t1, t2 = cKDTree(H1), cKDTree(H2)
-    d12, nn12 = t2.query(H1)
-    d21, nn21 = t1.query(H2)
+    # Only neighbours within the context radius are used (here and in build_context), so the search is bounded
+    # there; points farther from the other body get distance inf. Within the bound the results are unchanged.
+    bound = config.context_radius + 1e-6
+    d12, nn12 = t2.query(H1, distance_upper_bound=bound)
+    d21, nn21 = t1.query(H2, distance_upper_bound=bound)
     tau_in, tau_out = config.tau_in, config.tau_out
     cand = {}
     for i in np.where(d12 <= tau_out)[0]:

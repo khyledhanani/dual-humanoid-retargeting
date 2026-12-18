@@ -76,7 +76,9 @@ dualretarget evaluate results/*.npz --data ~/data/inter-x --smplx ~/models/smplx
 dualretarget view results/G005T002A011R002_scar.npz --loop          # MuJoCo viewer
 ```
 
-On one CPU core SCAR takes about 0.3 s per frame (1-5 min for a 5-15 s interaction) and Rhythm 0.25-0.4 s per frame.
+On one CPU core both methods take about 0.1 s per frame, so 25-75 s for a 5-15 s interaction. `--workers N` solves
+several recordings at once, one process each; allow 1-2 GB of RAM per worker. The solvers run on the CPU: the QP is
+only about a quarter of the time, and the rest is per-frame work on a few thousand points, too little to fill a GPU.
 
 ## Output
 

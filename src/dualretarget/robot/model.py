@@ -154,8 +154,14 @@ class DualG1:
         return self.model.nq
 
     def forward(self, q: np.ndarray) -> None:
+        """Set qpos and update what the retargeters read: body and geom poses, and the quantities mj_jac uses.
+
+        This is the kinematic part of mj_forward (mj_kinematics, mj_comPos), without collision detection and dynamics;
+        the poses and Jacobians are the same as after a full mj_forward.
+        """
         self.data.qpos[:] = q
-        mujoco.mj_forward(self.model, self.data)
+        mujoco.mj_kinematics(self.model, self.data)
+        mujoco.mj_comPos(self.model, self.data)
 
     def integrate(self, q: np.ndarray, dq: np.ndarray) -> np.ndarray:
         """q (+) dq for a 70-dimensional tangent step."""

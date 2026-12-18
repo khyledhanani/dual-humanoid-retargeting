@@ -12,5 +12,5 @@ from .result import RetargetResult
 from .rhythm import Rhythm, RhythmConfig
 from .scar import SCAR, SCARConfig
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["InterXPair", "RetargetResult", "Rhythm", "RhythmConfig", "SCAR", "SCARConfig", "SMPLXBody", "__version__"]

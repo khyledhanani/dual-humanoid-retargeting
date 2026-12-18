@@ -13,6 +13,7 @@ A row is only built when the pair is within the activation distance (bounding-sp
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import mujoco
@@ -74,6 +75,11 @@ class GeometricConstraints:
         self.pairs = np.concatenate([inter, self.self_pairs])
         self.pair_kind = np.r_[np.full(len(inter), INTER), np.full(len(self.self_pairs), SELF)]
         self.pair_rsum = m.geom_rbound[self.pairs[:, 0]] + m.geom_rbound[self.pairs[:, 1]]
+        # bounding boxes (geom frame) for the box prefilter; the floor test needs the floor to be the plane z = 0
+        self._box_centre, self._box_half = m.geom_aabb[:, :3].copy(), m.geom_aabb[:, 3:].copy()
+        f = robot.floor_geom
+        self._floor_is_z0 = bool(m.geom_type[f] == mujoco.mjtGeom.mjGEOM_PLANE and m.geom_bodyid[f] == 0
+                                 and np.allclose(m.geom_pos[f], 0.0) and np.allclose(m.geom_quat[f], [1, 0, 0, 0]))
         self._jacp = np.zeros((3, m.nv))
         self._jacp2 = np.zeros((3, m.nv))
         self._fromto = np.zeros(6)
@@ -122,16 +128,50 @@ class GeometricConstraints:
         mujoco.mj_forward(m, d)
         return np.array(out, np.int64), excluded
 
+    # ------------------------------------------------------------------ prefilter
+    # A geom lies inside its oriented bounding box, so the bounds below never exceed the true distance. A row is
+    # built only when mj_geomDistance < activation, so skipping geoms and pairs whose bound already exceeds the
+    # activation distance (with a small rounding guard) leaves the rows unchanged; it only saves distance queries.
+    _GUARD = 1e-9
+
+    def _boxes(self):
+        """World centres (G, 3) and axes (G, 3, 3) of every geom's bounding box at the current state."""
+        R = self.d.geom_xmat.reshape(-1, 3, 3)
+        return self.d.geom_xpos + np.einsum("gab,gb->ga", R, self._box_centre), R
+
+    def _floor_far(self, gs, centre, R) -> np.ndarray:
+        """True for geoms certainly farther than the activation distance above the floor."""
+        far = self.d.geom_xpos[gs, 2] - self.m.geom_rbound[gs] > self.settings.floor_activation
+        if self._floor_is_z0:
+            low = centre[gs, 2] - np.einsum("ki,ki->k", np.abs(R[gs, 2, :]), self._box_half[gs])
+            far |= low > self.settings.floor_activation + self._GUARD
+        return far
+
+    def _pairs_near(self, centre, R) -> np.ndarray:
+        """Mask of pairs that may be closer than the activation distance (sphere test, then box test)."""
+        d, act = self.d, self.settings.collision_activation
+        a, b = self.pairs[:, 0], self.pairs[:, 1]
+        near = np.linalg.norm(d.geom_xpos[a] - d.geom_xpos[b], axis=1) <= self.pair_rsum + act
+        sel = np.nonzero(near)[0]
+        if len(sel):
+            ga, gb = a[sel], b[sel]
+            v = centre[ga] - centre[gb]
+            dist = np.linalg.norm(v, axis=1)
+            u = v / np.maximum(dist, 1e-12)[:, None]
+            reach_a = np.einsum("ki,ki->k", np.abs(np.einsum("kj,kji->ki", u, R[ga])), self._box_half[ga])
+            reach_b = np.einsum("ki,ki->k", np.abs(np.einsum("kj,kji->ki", u, R[gb])), self._box_half[gb])
+            near[sel[dist - reach_a - reach_b > act + self._GUARD]] = False
+        return near
+
     # ------------------------------------------------------------------ rows
     def rows(self, need_jac: bool = True):
         """Active rows at the current ``data`` state: (phi, margin, J (k, 70) or None, kind)."""
         m, d, cfg, active = self.m, self.d, self.settings, self.robot.active
         phi, margin, rows, kind = [], [], [], []
+        centre, R = self._boxes()
         for gs in self.geoms:
             cand = []
-            for g in gs:
-                if d.geom_xpos[g, 2] - m.geom_rbound[g] > cfg.floor_activation:
-                    continue
+            for g in gs[~self._floor_far(gs, centre, R)]:
                 dist = mujoco.mj_geomDistance(m, d, self.robot.floor_geom, int(g), cfg.floor_activation, self._fromto)
                 if dist < cfg.floor_activation:
                     cand.append((dist, int(g), self._fromto[3:].copy()))
@@ -143,16 +183,17 @@ class GeometricConstraints:
                 if need_jac:
                     mujoco.mj_jac(m, d, self._jacp, None, p, int(m.geom_bodyid[g]))
                     rows.append(self._jacp[2, active].copy())
-        centre_dist = np.linalg.norm(d.geom_xpos[self.pairs[:, 0]] - d.geom_xpos[self.pairs[:, 1]], axis=1)
-        near = centre_dist <= self.pair_rsum + cfg.collision_activation
-        for (a, b), k in zip(self.pairs[near], self.pair_kind[near]):
-            self._fromto[:] = 0
-            dist = mujoco.mj_geomDistance(m, d, int(a), int(b), cfg.collision_activation, self._fromto)
-            if dist >= cfg.collision_activation:
+        near = self._pairs_near(centre, R)
+        fromto, act = self._fromto, cfg.collision_activation
+        for (a, b), k in zip(self.pairs[near].tolist(), self.pair_kind[near].tolist()):
+            fromto[:] = 0
+            dist = mujoco.mj_geomDistance(m, d, a, b, act, fromto)
+            if dist >= act:
                 continue
-            p1, p2 = self._fromto[:3].copy(), self._fromto[3:].copy()
+            ft = fromto.copy()
+            p1, p2 = ft[:3], ft[3:]
             v = p1 - p2
-            nv = float(np.linalg.norm(v))
+            nv = math.sqrt(v.dot(v))                                  # = np.linalg.norm(v), without its overhead
             if nv > 1e-10:
                 normal = (1.0 if dist >= 0 else -1.0) * v / nv        # separating direction from b towards a
             else:
@@ -160,7 +201,7 @@ class GeometricConstraints:
                 normal = va / max(float(np.linalg.norm(va)), 1e-12)
             phi.append(dist)
             margin.append(cfg.collision_margin)
-            kind.append(int(k))
+            kind.append(k)
             if need_jac:
                 mujoco.mj_jac(m, d, self._jacp, None, p1, int(m.geom_bodyid[a]))
                 mujoco.mj_jac(m, d, self._jacp2, None, p2, int(m.geom_bodyid[b]))
