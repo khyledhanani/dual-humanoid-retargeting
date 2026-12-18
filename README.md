@@ -43,8 +43,12 @@ The package is not on PyPI: it reimplements other authors' methods, so it is dis
   <inter-x>/motions/G005T002A011R002/P1.npz, P2.npz      # SMPL-X parameters, 120 Hz   (SCAR, Rhythm)
   <inter-x>/skeletons/G005T002A011R002/P1.npy, P2.npy    # 64-joint skeletons, 120 Hz  (Rhythm, measured fingers)
   ```
-* **SMPL-X** `SMPLX_NEUTRAL.npz` from [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) (registration required).
-  SCAR needs it, and so do the metrics.
+* **SMPL-X** `SMPLX_NEUTRAL.npz`, `SMPLX_MALE.npz` and `SMPLX_FEMALE.npz` in one folder, from
+  [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) (registration required; all three are in the v1.1 download).
+  SCAR needs them, and so do the metrics. Inter-X fits each person with the model of their recorded gender, so pass
+  the folder (or the neutral file in it). With only the neutral file, everyone is posed with it and a warning is
+  given: the same shape coefficients then give a different body (on Inter-X, a height more than 10 cm off for about
+  a quarter of the people).
 
 ## Quick start
 
@@ -53,7 +57,7 @@ from dualretarget import InterXPair, SCAR, Rhythm, RhythmConfig
 
 pair = InterXPair.load("~/data/inter-x", "G005T002A011R002")
 
-scar = SCAR(smplx_model="~/models/smplx/SMPLX_NEUTRAL.npz")
+scar = SCAR(smplx_model="~/models/smplx")   # folder with SMPLX_NEUTRAL/MALE/FEMALE.npz
 result = scar.retarget(pair)                  # whole recording at 50 Hz; n_frames=..., start=... to crop
 result.save("G005T002A011R002_scar.npz")
 
@@ -66,9 +70,9 @@ print(result.valid_fraction, result.max_penetration)       # share of frames mee
 Command line:
 
 ```bash
-dualretarget retarget scar   G005T002A011R002 --data ~/data/inter-x --smplx SMPLX_NEUTRAL.npz --out results
+dualretarget retarget scar   G005T002A011R002 --data ~/data/inter-x --smplx ~/models/smplx --out results
 dualretarget retarget rhythm G005T002A011R002 --data ~/data/inter-x --out results [--literal]
-dualretarget evaluate results/*.npz --data ~/data/inter-x --smplx SMPLX_NEUTRAL.npz
+dualretarget evaluate results/*.npz --data ~/data/inter-x --smplx ~/models/smplx
 dualretarget view results/G005T002A011R002_scar.npz --loop          # MuJoCo viewer
 ```
 
@@ -152,7 +156,6 @@ Deviations, forced by what is not available:
 - **Correspondence:** UMR's learned network is not released, so UMR's losses are optimised directly.
 - **Hands:** the paper's G1 has no actuated hands, so the Inspire hands are held open.
 - **Frame rate:** 50 Hz instead of 30 Hz.
-- **Body model:** the neutral SMPL-X model instead of the gendered fits.
 
 **Rhythm.** The paper states the formulation and the four objective weights (w_self 2.0, w_inter 10.0, w_reg 0.1,
 λ_rot 0.1). Everything else is inferred:
@@ -188,7 +191,7 @@ against the flat-hand source (the paper's convention); the Rhythm rows against t
 
 ```bash
 pytest                                    # model, result I/O and finite-difference checks of every Jacobian
-DUALRETARGET_INTERX=~/data/inter-x DUALRETARGET_SMPLX=SMPLX_NEUTRAL.npz pytest tests/test_interx.py
+DUALRETARGET_INTERX=~/data/inter-x DUALRETARGET_SMPLX=~/models/smplx pytest tests/test_interx.py
 ```
 
 ## Citing

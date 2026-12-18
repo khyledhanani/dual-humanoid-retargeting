@@ -1,7 +1,7 @@
 """Run a method on the 24 Inter-X windows of benchmarks/interx_contact24.json and score them (docs/results.md).
 
-    python examples/benchmark.py scar   --data ~/data/inter-x --smplx SMPLX_NEUTRAL.npz --out bench/scar
-    python examples/benchmark.py rhythm --data ~/data/inter-x --smplx SMPLX_NEUTRAL.npz --out bench/rhythm
+    python examples/benchmark.py scar   --data ~/data/inter-x --smplx ~/models/smplx --out bench/scar
+    python examples/benchmark.py rhythm --data ~/data/inter-x --smplx ~/models/smplx --out bench/rhythm
     python examples/benchmark.py rhythm --literal ...
 
 Each recording is solved from its first frame to the end of its window and scored on the window only.

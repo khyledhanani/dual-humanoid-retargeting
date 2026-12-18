@@ -20,7 +20,7 @@ def cmd_retarget(a) -> None:
     from .human.interx import InterXPair
     if a.method == "scar":
         if not a.smplx:
-            sys.exit("SCAR needs the SMPL-X model: --smplx path/to/SMPLX_NEUTRAL.npz")
+            sys.exit("SCAR needs the SMPL-X models: --smplx folder/with/SMPLX_NEUTRAL.npz (+ SMPLX_MALE/FEMALE.npz)")
         from .scar import SCAR, SCARConfig
         solver = SCAR(smplx_model=a.smplx, config=SCARConfig())
     else:
@@ -95,7 +95,7 @@ def main(argv=None) -> None:
     p.add_argument("method", choices=("scar", "rhythm"))
     p.add_argument("recordings", nargs="+", help="Inter-X recording ids, e.g. G005T002A011R002")
     p.add_argument("--data", required=True, help="Inter-X root (holds motions/ and skeletons/)")
-    p.add_argument("--smplx", help="SMPLX_NEUTRAL.npz (needed by SCAR)")
+    p.add_argument("--smplx", help="folder with SMPLX_NEUTRAL/MALE/FEMALE.npz, or the neutral file (needed by SCAR)")
     p.add_argument("--out", default="results", help="output folder")
     p.add_argument("--start", type=int, default=0, help="first 50 Hz frame")
     p.add_argument("--frames", type=int, help="number of frames (default: to the end)")

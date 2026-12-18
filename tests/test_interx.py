@@ -1,6 +1,6 @@
 """End-to-end runs on one Inter-X recording. Skipped unless the data and SMPL-X model are available:
 
-    DUALRETARGET_INTERX=/path/to/inter-x  DUALRETARGET_SMPLX=/path/to/SMPLX_NEUTRAL.npz  pytest tests/test_interx.py
+    DUALRETARGET_INTERX=/path/to/inter-x  DUALRETARGET_SMPLX=/path/to/smplx-folder  pytest tests/test_interx.py
 """
 import os
 

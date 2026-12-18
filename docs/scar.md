@@ -119,7 +119,6 @@ None of these tunes behaviour. Each is forced by something the paper relies on t
 4. **Floor rows.** The paper uses sampled surface heights. Here each collision geom contributes its exact signed
    distance to the floor plane, at most 128 rows per robot.
 5. **Self-collision pairs** also skip pairs inside one hand, since the fingers are inputs.
-6. **Body model.** SMPLX_NEUTRAL is used with each subject's 10 Inter-X betas, although Inter-X fits are gendered.
-7. **Frame rate.** The paper's sources are 30 Hz, and these are 50 Hz. Speed limits and the temporal term scale with
+6. **Frame rate.** The paper's sources are 30 Hz, and these are 50 Hz. Speed limits and the temporal term scale with
    Δt, but iterations, the trust region and the contact hysteresis act per frame. SCAR therefore gets about 1.7x more
    iterations per second of motion than in the paper.

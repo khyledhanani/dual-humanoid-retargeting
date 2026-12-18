@@ -31,7 +31,7 @@ DIAGNOSTICS = ("valid", "violation", "iters", "stop", "pose", "contact", "contex
 class SCAR:
     """Retarget an Inter-X recording with SCAR.
 
-    >>> scar = SCAR(smplx_model="~/models/smplx/SMPLX_NEUTRAL.npz")
+    >>> scar = SCAR(smplx_model="~/models/smplx")   # holds SMPLX_NEUTRAL.npz, SMPLX_MALE.npz, SMPLX_FEMALE.npz
     >>> result = scar.retarget(InterXPair.load("~/data/inter-x", "G005T002A011R002"))
     """
 
@@ -39,7 +39,8 @@ class SCAR:
 
     def __init__(self, smplx_model: str | Path | SMPLXBody | None = None, config: SCARConfig | None = None,
                  correspondence: SurfaceCorrespondence | None = None):
-        """``smplx_model``: SMPLX_NEUTRAL.npz (or a loaded ``SMPLXBody``), needed to prepare sources from Inter-X."""
+        """``smplx_model``: the SMPL-X folder or SMPLX_NEUTRAL.npz in it (see ``SMPLXBody``), or a loaded
+        ``SMPLXBody``. Needed to prepare sources from Inter-X."""
         self.config = cfg = config or SCARConfig()
         if smplx_model is None or isinstance(smplx_model, SMPLXBody):
             self.body = smplx_model

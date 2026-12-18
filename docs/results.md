@@ -1,5 +1,12 @@
 # Results
 
+> [!NOTE]
+> These numbers were computed with version 0.1.0, which posed every person with the neutral SMPL-X model. Inter-X
+> fits are gendered, and since 0.2.0 each person is posed with the model of their recorded gender. On Inter-X this
+> moves a person's height by more than 10 cm for about a quarter of the people. On the benchmark windows it changes
+> the contact state of about 17% of the source's hand contacts at the 2 cm threshold. The benchmark has not yet been
+> re-run with the gendered models.
+
 ## Protocol
 
 - **Windows.** 24 Inter-X windows in [benchmarks/interx_contact24.json](../benchmarks/interx_contact24.json): 20

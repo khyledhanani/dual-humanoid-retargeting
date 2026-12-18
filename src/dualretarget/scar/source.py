@@ -15,7 +15,7 @@ import torch
 from scipy.spatial import cKDTree
 
 from ..human.interx import InterXPair
-from ..human.smplx import DT, REGIONS, SMPLXBody, rodrigues, source_frames, standardize, to_canon
+from ..human.smplx import DT, REGIONS, SMPLXBody, gender_of, rodrigues, source_frames, standardize, to_canon
 from ..robot.model import PELVIS_HEIGHT
 from .config import SCARConfig
 from .correspondence import SurfaceCorrespondence
@@ -201,7 +201,7 @@ def prepare_source(body: SMPLXBody, corr: SurfaceCorrespondence, pair: InterXPai
         for act in actors:
             act["pose_lhand"] = np.zeros_like(act["pose_lhand"])
             act["pose_rhand"] = np.zeros_like(act["pose_rhand"])
-    heights = [body.canonical(a["betas"])[1] for a in actors]
+    heights = [body.canonical(a["betas"], gender_of(a))[1] for a in actors]
     s = corr.h_robot / (0.5 * (heights[0] + heights[1]))          # Eq. 8: one scale for both people
     z0 = body.floor_height(actors)
     faces = body.faces[corr.face]                                  # (N, 3) vertex ids of each slot's triangle
@@ -218,7 +218,7 @@ def prepare_source(body: SMPLXBody, corr: SurfaceCorrespondence, pair: InterXPai
         joints[:, a] = Jt
         # target normals of the pose slots: n_hat = F_t F_0^T RZ90^T n_r0
         ps = corr.pose_sets[a]
-        Vc, _ = body.canonical(act["betas"])
+        Vc, _ = body.canonical(act["betas"], gender_of(act))
         F0 = triangle_frames(Vc, faces[ps])
         Ft = triangle_frames(V, faces[ps])
         nr0 = corr.robot_normal_world[ps]
@@ -228,7 +228,7 @@ def prepare_source(body: SMPLXBody, corr: SurfaceCorrespondence, pair: InterXPai
         w_pos.append(np.array([w[0] for w in weights], float))
         w_nor.append(np.array([w[1] for w in weights], float))
         # first-frame root: source pelvis, lifted by (robot standing pelvis - scaled actor standing pelvis)
-        _, Js = body.shaped(act["betas"])
+        _, Js = body.shaped(act["betas"], gender_of(act))
         Jc = to_canon(Js.numpy())
         stand_pelvis = s * (Jc[0, 2] - Vc[:, 2].min())
         root_init[a] = Jt[0, 0] + np.array([0., 0., PELVIS_HEIGHT - stand_pelvis])

@@ -1,6 +1,6 @@
 """Retarget one Inter-X recording with SCAR and Rhythm, save both, print their interaction metrics.
 
-    python examples/quickstart.py --data ~/data/inter-x --smplx ~/models/smplx/SMPLX_NEUTRAL.npz
+    python examples/quickstart.py --data ~/data/inter-x --smplx ~/models/smplx
 """
 import argparse
 
@@ -9,7 +9,7 @@ from dualretarget.metrics import evaluate
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--data", required=True, help="Inter-X root (motions/ and skeletons/)")
-ap.add_argument("--smplx", required=True, help="SMPLX_NEUTRAL.npz")
+ap.add_argument("--smplx", required=True, help="folder with SMPLX_NEUTRAL/MALE/FEMALE.npz")
 ap.add_argument("--recording", default="G005T002A011R002")
 ap.add_argument("--frames", type=int, default=107)
 a = ap.parse_args()
