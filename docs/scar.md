@@ -82,7 +82,12 @@ None of these tunes behaviour; each is forced by missing code or by the robot.
    - Initialisation: a skeleton-guided map, plus a weak prior towards it.
    - Packaged table: coverage median 2.4 mm in both directions, and 97.3% of slots on an anatomically expected link.
      Every other slot lies within 4.2 cm of the joint between its link and an expected one.
-   - Rebuild with `dualretarget build-correspondence`.
+   - Rebuild with `dualretarget build-correspondence` (about 10 min on a CPU). A rebuild reproduces the SMPL-X side
+     exactly: the same faces, barycentrics, regions, neighbours, pose sets and foot slots. On the robot side it is not
+     bit-identical, because the torch fit differs in the fifth digit. When the packaged table was rebuilt this way,
+     97% of the robot points stayed within 1 mm of the packaged ones and 20 of the 4,096 moved by more than 1 cm. Those
+     20 are around the pelvis, hips and torso, and 4 slots switched to a neighbouring link. The quality figures above
+     were unchanged.
 2. **Robot surface.** The surface is MuJoCo's collision geometry (mesh convex hulls), exterior parts only. The exception
    is the foot: the collision foot is four small spheres, so the convex hull of the visual foot mesh is used for the
    correspondence.
