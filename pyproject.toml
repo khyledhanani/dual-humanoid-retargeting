@@ -24,6 +24,10 @@ dependencies = [
     "torch>=2.0",
 ]
 
+[project.urls]
+Repository = "https://github.com/khyledhanani/dual-humanoid-retargeting"
+Documentation = "https://github.com/khyledhanani/dual-humanoid-retargeting/tree/main/docs"
+
 [project.optional-dependencies]
 build = ["trimesh>=4.0"]
 dev = ["pytest>=7", "ruff>=0.4"]
@@ -35,7 +39,7 @@ dualretarget = "dualretarget.cli:main"
 packages = ["src/dualretarget"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "examples", "README.md", "LICENSE", "NOTICE"]
+include = ["src", "tests", "docs", "examples", "benchmarks", "README.md", "LICENSE", "NOTICE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

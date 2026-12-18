@@ -22,10 +22,18 @@ and distances come from [MuJoCo](https://mujoco.org).
 ## Install
 
 ```bash
-pip install -e .            # Python >= 3.10: numpy, scipy, mujoco, clarabel, torch
+pip install git+https://github.com/khyledhanani/dual-humanoid-retargeting   # Python >= 3.10
+```
+
+The robot assets and the SCAR correspondence table are included. For development, clone and install editable:
+
+```bash
+git clone https://github.com/khyledhanani/dual-humanoid-retargeting && cd dual-humanoid-retargeting
 pip install -e ".[dev]"     # + pytest, ruff
 pip install -e ".[build]"   # + trimesh, only for rebuilding the surface correspondence
 ```
+
+The package is not on PyPI: it reimplements other authors' methods, so it is distributed from this repository only.
 
 ## Data you need (not included)
 
