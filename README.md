@@ -1,0 +1,156 @@
+# dualretarget
+
+Retarget **two-person interactions** (hugs, handshakes, pats on the back) onto **two Unitree G1 humanoids** with
+Inspire hands. The package contains unofficial reproductions of two published methods:
+
+| method | paper | what it preserves |
+|---|---|---|
+| **SCAR** | *OmniInteract*, arXiv [2610.26043](https://arxiv.org/abs/2610.26043), Sec. 3 and App. A | 4,096 corresponded surface points per person: contacts, the near-field geometry around them, and body pose |
+| **Rhythm IAMR** | *Rhythm*, Chen et al., arXiv [2603.02856](https://arxiv.org/abs/2603.02856), Sec. IV-A and App. V-A | an interaction mesh over 21 keypoints per person: per-person Laplacian shape and distance-weighted cross-person edges |
+
+Neither paper has released code. Everything here was rebuilt from the papers. Where a paper leaves something
+unspecified, the gap is filled with a documented choice ([docs/scar.md](docs/scar.md), [docs/rhythm.md](docs/rhythm.md)).
+This is **not** the authors' code, and results may differ from theirs.
+
+Both methods solve each frame as a sequential QP over both robots at once: 2 × (6-DoF base + 29 joints). Robot-robot,
+self and floor collisions are linearised constraints. The solver is [Clarabel](https://clarabel.org), and kinematics
+and distances come from [MuJoCo](https://mujoco.org).
+
+## Install
+
+```bash
+pip install -e .            # Python >= 3.10: numpy, scipy, mujoco, clarabel, torch
+pip install -e ".[dev]"     # + pytest, ruff
+pip install -e ".[build]"   # + trimesh, only for rebuilding the surface correspondence
+```
+
+## Data you need (not included)
+
+* **Inter-X** ([github.com/liangxuy/Inter-X](https://github.com/liangxuy/Inter-X)), non-commercial licence. Use the
+  official layout:
+  ```
+  <inter-x>/motions/G005T002A011R002/P1.npz, P2.npz      # SMPL-X parameters, 120 Hz   (SCAR, Rhythm)
+  <inter-x>/skeletons/G005T002A011R002/P1.npy, P2.npy    # 64-joint skeletons, 120 Hz  (Rhythm, measured fingers)
+  ```
+* **SMPL-X** `SMPLX_NEUTRAL.npz` from [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) (registration required).
+  SCAR needs it, and so do the metrics.
+
+## Quick start
+
+```python
+from dualretarget import InterXPair, SCAR, Rhythm, RhythmConfig
+
+pair = InterXPair.load("~/data/inter-x", "G005T002A011R002")
+
+scar = SCAR(smplx_model="~/models/smplx/SMPLX_NEUTRAL.npz")
+result = scar.retarget(pair)                  # whole recording at 50 Hz; n_frames=..., start=... to crop
+result.save("G005T002A011R002_scar.npz")
+
+rhythm = Rhythm().retarget(pair)                            # with the three corrections (below)
+literal = Rhythm(RhythmConfig.literal()).retarget(pair)     # Rhythm exactly as published
+
+print(result.valid_fraction, result.max_penetration)       # share of frames meeting tolerance, metres
+```
+
+Command line:
+
+```bash
+dualretarget retarget scar   G005T002A011R002 --data ~/data/inter-x --smplx SMPLX_NEUTRAL.npz --out results
+dualretarget retarget rhythm G005T002A011R002 --data ~/data/inter-x --out results [--literal]
+dualretarget evaluate results/*.npz --data ~/data/inter-x --smplx SMPLX_NEUTRAL.npz
+dualretarget view results/G005T002A011R002_scar.npz --loop          # MuJoCo viewer
+```
+
+On one CPU core SCAR takes about 0.3 s per frame (1-5 min for a 5-15 s interaction) and Rhythm 0.25-0.4 s per frame.
+
+## Output
+
+`RetargetResult` (`.save()` / `RetargetResult.load()`, one `.npz`), 50 Hz, robot axis = (A, B):
+
+| field | shape | |
+|---|---|---|
+| `root_pos` | (T, 2, 3) | pelvis position, z-up metres |
+| `root_quat_xyzw` | (T, 2, 4) | pelvis orientation |
+| `joints` | (T, 2, 29) | body joints, order in `metadata["joint_names"]` (Unitree G1 29-DoF order) |
+| `hands` | (T, 2, 12) | Inspire actuation, 6 left then 6 right (`metadata["hand_actuated_names"]`) |
+| `qpos` | (T, 120) | exact float64 solver state of the two-robot MuJoCo model (`dualretarget.robot.DualG1`) |
+| `min_robot_distance` | (T,) | signed distance between the robots (m, capped at 0.2); negative = penetration |
+| `diagnostics` | dict | per-frame solver diagnostics: `valid`, `violation`, `iters`, `stop`, per-term objective values |
+
+The per-robot arrays are float32 copies of `qpos`. Person 1 of the recording drives robot A, and person 2 drives robot B.
+
+## Robot
+
+The robot is the Unitree G1 (29 DoF) with Inspire RH56 DFQ hands, in
+[src/dualretarget/robot/assets/g1_inspire](src/dualretarget/robot/assets/g1_inspire) (BSD-3-Clause, Unitree Robotics).
+Neither method optimises the fingers; they are inputs to both.
+* SCAR uses open hands, as the paper does.
+* Rhythm uses the people's measured fingers by default.
+* Pass `hands=` (T, 2, 12) to `retarget` to supply your own.
+
+## Methods in one paragraph each
+
+**SCAR** first builds a fixed correspondence: 4,096 points on the SMPL-X surface, each paired with a point on the
+G1's exterior collision surface and bound to one link. The packaged table was made with
+`dualretarget build-correspondence`.
+
+Each frame then minimises the sum of these terms:
+- **pose:** region-weighted slot positions and normals;
+- **contact interface:** for slot pairs closer than 2 cm in the source (3 cm to keep a pair), the source offset is preserved;
+- **near-field context:** Laplacian coordinates of slots within 15 cm of the other person;
+- **temporal** smoothing;
+- **stance-foot** anchoring.
+
+The solve is a damped Gauss-Newton SQP with slack-relaxed collision rows and a feasibility-first backtracking line search.
+
+**Rhythm** first scales the 21 keypoints of each person to the robot. Each frame then minimises the change of each
+person's interaction-mesh Laplacian, the change of cross-person edge vectors (weighted by e^(-γ d)), the orientation
+error of four links, and |q_t − q_{t−1}|². Constraints are joint limits, a trust region, non-penetration and foot stick.
+
+Auditing the literal method turned up three faults. The default `RhythmConfig()` fixes them; `RhythmConfig.literal()`
+switches all three off:
+1. full SQP steps can land inside the partner, so a line search is added;
+2. re-anchoring a stance foot every frame lets it creep, so the anchor is held from contact onset;
+3. a measured grip narrower than the G1 link it closes on makes the QP infeasible, so the offending hand is opened
+   just enough.
+
+See [docs/rhythm.md](docs/rhythm.md).
+
+## Results
+
+The table covers the 20 contact windows (hug, pat on back, support with hand) of the 24 Inter-X windows listed in
+[benchmarks/interx_contact24.json](benchmarks/interx_contact24.json). The other 4 are handshakes, reported separately in
+[docs/results.md](docs/results.md). Metrics follow OmniInteract App. C.3 and are computed on the 4,096 surface slots,
+with CIE and NGE in % of the robot height. `examples/benchmark.py` reruns the protocol.
+
+| | CIE ↓ | NGE ↓ | C-F1 ↑ | MPD (mean of per-recording max) | valid frames |
+|---|---|---|---|---|---|
+| SCAR, paper (Inter-X, their robot) | 3.98 | 4.99 | 64.08 | 12.0 mm | – |
+| SCAR, this package | 4.53 | 5.52 | 64.3 | 7.7 mm | 100% |
+| Rhythm, literal | 6.36 | 6.16 | 55.6 | 9.4 mm | 95% |
+| Rhythm, corrected (default) | 6.35 | 6.14 | 55.8 | 1.0 mm | 100% |
+
+Rhythm's paper reports other metrics on its own robot, so its rows have no paper counterpart. The SCAR row is scored
+against the flat-hand source (the paper's convention); the Rhythm rows against the measured-finger source.
+
+## Tests
+
+```bash
+pytest                                    # model, result I/O and finite-difference checks of every Jacobian
+DUALRETARGET_INTERX=~/data/inter-x DUALRETARGET_SMPLX=SMPLX_NEUTRAL.npz pytest tests/test_interx.py
+```
+
+## Citing
+
+If you use this code, cite the original papers (BibTeX on their arXiv pages) and the data:
+
+* OmniInteract (SCAR), arXiv [2610.26043](https://arxiv.org/abs/2610.26043)
+* Rhythm: Learning Interactive Whole-Body Control for Dual Humanoids, arXiv [2603.02856](https://arxiv.org/abs/2603.02856)
+* UMR (the correspondence SCAR builds on), arXiv [2609.02134](https://arxiv.org/abs/2609.02134)
+* Inter-X: Towards Versatile Human-Human Interaction Analysis, CVPR 2024
+* SMPL-X: Expressive Body Capture: 3D Hands, Face, and Body from a Single Image, CVPR 2019
+
+## Licence
+
+The code is Apache-2.0 ([LICENSE](LICENSE)), and the robot assets are BSD-3-Clause (Unitree Robotics). See
+[NOTICE](NOTICE) for the shipped correspondence table and for the data that is not included.

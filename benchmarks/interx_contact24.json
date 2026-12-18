@@ -1,0 +1,149 @@
+{
+ "description": "Inter-X windows used for the results in docs/results.md. Each recording is solved from frame 0 to start + frames and scored on frames start .. start + frames - 1 (50 Hz).",
+ "windows": [
+  {
+   "recording_id": "G056T000A000R003",
+   "start": 65,
+   "frames": 265,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G002T000A000R000",
+   "start": 132,
+   "frames": 318,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G004T003A000R000",
+   "start": 20,
+   "frames": 245,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G008T000A000R000",
+   "start": 35,
+   "frames": 173,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G014T000A000R000",
+   "start": 16,
+   "frames": 202,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G019T000A000R000",
+   "start": 88,
+   "frames": 400,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G022T000A000R003",
+   "start": 111,
+   "frames": 400,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G031T000A000R000",
+   "start": 42,
+   "frames": 220,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G034T000A000R000",
+   "start": 217,
+   "frames": 326,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G038T000A000R000",
+   "start": 45,
+   "frames": 208,
+   "category": "Hug"
+  },
+  {
+   "recording_id": "G003T002A011R007",
+   "start": 44,
+   "frames": 138,
+   "category": "Pat on back"
+  },
+  {
+   "recording_id": "G005T002A011R002",
+   "start": 0,
+   "frames": 107,
+   "category": "Pat on back"
+  },
+  {
+   "recording_id": "G019T002A011R009",
+   "start": 138,
+   "frames": 220,
+   "category": "Pat on back"
+  },
+  {
+   "recording_id": "G032T002A011R003",
+   "start": 33,
+   "frames": 270,
+   "category": "Pat on back"
+  },
+  {
+   "recording_id": "G037T002A011R005",
+   "start": 66,
+   "frames": 274,
+   "category": "Pat on back"
+  },
+  {
+   "recording_id": "G040T002A011R008",
+   "start": 65,
+   "frames": 217,
+   "category": "Pat on back"
+  },
+  {
+   "recording_id": "G003T003A019R020",
+   "start": 58,
+   "frames": 339,
+   "category": "Support with hand"
+  },
+  {
+   "recording_id": "G014T003A019R024",
+   "start": 45,
+   "frames": 400,
+   "category": "Support with hand"
+  },
+  {
+   "recording_id": "G026T003A019R021",
+   "start": 98,
+   "frames": 320,
+   "category": "Support with hand"
+  },
+  {
+   "recording_id": "G036T003A019R020",
+   "start": 246,
+   "frames": 341,
+   "category": "Support with hand"
+  },
+  {
+   "recording_id": "G028T000A001R006",
+   "start": 0,
+   "frames": 215,
+   "category": "Handshake"
+  },
+  {
+   "recording_id": "G006T000A001R006",
+   "start": 0,
+   "frames": 223,
+   "category": "Handshake"
+  },
+  {
+   "recording_id": "G018T000A001R005",
+   "start": 75,
+   "frames": 272,
+   "category": "Handshake"
+  },
+  {
+   "recording_id": "G038T000A001R007",
+   "start": 18,
+   "frames": 237,
+   "category": "Handshake"
+  }
+ ]
+}

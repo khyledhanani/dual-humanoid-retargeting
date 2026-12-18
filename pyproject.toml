@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dualretarget"
+version = "0.1.0"
+description = "Two-person to two-humanoid motion retargeting: unofficial reproductions of SCAR (OmniInteract) and Rhythm IAMR for Unitree G1 robots with Inspire hands"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "src/dualretarget/robot/assets/g1_inspire/LICENSE"]
+requires-python = ">=3.10"
+keywords = ["retargeting", "humanoid", "motion", "interaction", "unitree-g1", "mujoco"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "mujoco>=3.2",
+    "clarabel>=0.7",
+    "torch>=2.0",
+]
+
+[project.optional-dependencies]
+build = ["trimesh>=4.0"]
+dev = ["pytest>=7", "ruff>=0.4"]
+
+[project.scripts]
+dualretarget = "dualretarget.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dualretarget"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "examples", "README.md", "LICENSE", "NOTICE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
+[tool.ruff]
+line-length = 120
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741", "B905"]   # zip(strict=) would only add checks to loops over equal-length arrays

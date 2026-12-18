@@ -1,0 +1,23 @@
+dualretarget
+Copyright 2026 The dualretarget authors
+
+This product's source code is licensed under the Apache License, Version 2.0 (LICENSE).
+
+Third-party material distributed with it:
+
+* src/dualretarget/robot/assets/g1_inspire/ - Unitree G1 (29 DoF) model and meshes with Inspire RH56 DFQ hands, derived
+  from Unitree Robotics' g1_29dof MJCF and g1_29dof_rev_1_0_with_inspire_hand_DFQ URDF.
+  Copyright (c) 2016-2022 HangZhou YuShu TECHNOLOGY CO.,LTD. ("Unitree Robotics"). BSD 3-Clause License, see
+  src/dualretarget/robot/assets/g1_inspire/LICENSE. The hand collision meshes are convex hulls / convex decompositions
+  of Unitree's meshes.
+
+* src/dualretarget/scar/data/g1_inspire_smplx_correspondence.npz - surface correspondence between the SMPL-X topology
+  and the robot above, built with src/dualretarget/scar/build.py. It holds SMPL-X face indices, barycentric
+  coordinates, region labels and graph neighbours, and robot-side geometry; it contains no SMPL-X vertices, shape
+  space or other model parameters. SMPL-X itself (https://smpl-x.is.tue.mpg.de) is not distributed and is subject to
+  its own licence.
+
+Not distributed: the Inter-X dataset (https://github.com/liangxuy/Inter-X) and the SMPL-X model. Both must be obtained
+from their owners under their licences.
+
+The interaction-mesh Laplacian follows holosoma_retargeting (Apache-2.0, https://github.com/amazon-far/holosoma).
