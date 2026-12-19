@@ -3,10 +3,10 @@
 UMR (arXiv 2609.02134, Sec. III-B) learns an indexed correspondence between the aligned canonical T-pose point clouds
 of human and robot: x^r_i = x^h_i + d_i, trained with a symmetric squared Chamfer term, a repulsion term over the K_r
 nearest reconstructed points and an edge-smoothness term on a fixed geodesic graph of the human template (UMR Eqs. 2-5).
-UMR's network and weights are not released, so the per-point deformation field d (N x 3) is optimised directly with
-the same three losses, starting from a skeleton-guided initial deformation and with a coarse-to-fine smoothness
-schedule. The result is projected onto the robot's exterior collision surface and bound to the carrying link
-(OmniInteract App. A.1). Requires ``pip install dualretarget[build]`` (trimesh).
+Instead of UMR's network (official code at github.com/hanyang9/UMR, not used here), the per-point deformation field
+d (N x 3) is optimised directly with the same three losses, starting from a skeleton-guided initial deformation and
+with a coarse-to-fine smoothness schedule. The result is projected onto the robot's exterior collision surface and
+bound to the carrying link (OmniInteract App. A.1). Requires ``pip install dualretarget[build]`` (trimesh).
 """
 from __future__ import annotations
 

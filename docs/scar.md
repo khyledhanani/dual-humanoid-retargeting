@@ -1,8 +1,9 @@
 # SCAR as implemented (unofficial reproduction)
 
 Source: OmniInteract, arXiv 2610.26043v2: Sec. 3, App. A.1-A.2, Tables 4-5 and Algorithm 1; metrics in App. C.3.
-The authors have released no SCAR or UMR code, and they did not write or review this implementation. It was rebuilt
-from the paper text. Code: `src/dualretarget/scar/`. `config.py` holds every constant and tags each one with its
+The OmniInteract authors have released no SCAR code, and they did not write or review this implementation. It was
+rebuilt from the paper text. UMR, the correspondence SCAR builds on, has official code that this package does not use
+(deviation 1). Code: `src/dualretarget/scar/`. `config.py` holds every constant and tags each one with its
 source in the paper, or as `inferred`.
 
 This page has two parts. **How it works** summarises the method. **What is from the paper and what is inferred**
@@ -97,12 +98,18 @@ free-joint tangent (world linear, body angular).
 
 ### Deviations: where we differ from what the paper states
 
-None of these tunes behaviour. Each is forced by something the paper relies on that is not available.
+None of these tunes behaviour. Deviations 2-6 are forced by something the paper relies on that is not available.
+Deviation 1 is not: UMR's code is available but not used.
 
-1. **Correspondence.** The paper uses UMR's learned point-cloud correspondence network, whose weights and code are not
-   released. Here the per-slot displacement field is optimised directly with UMR's three losses: Chamfer, repulsion,
-   and edge smoothness over the template's geodesic graph (UMR, arXiv 2609.02134, Eq. 2). It starts from a
-   skeleton-guided map, with a weak prior towards that map.
+1. **Correspondence.** The paper uses UMR's learned point-cloud correspondence network. Here the per-slot
+   displacement field is optimised directly with UMR's three losses: Chamfer, repulsion, and edge smoothness over the
+   template's geodesic graph (UMR, arXiv 2609.02134, Eq. 2). It starts from a skeleton-guided map, with a weak prior
+   towards that map.
+   - UMR's official code, including the training of that network, is at
+     [hanyang9/UMR](https://github.com/hanyang9/UMR) (MIT). It was released in September 2026, before this package.
+     Earlier versions of these docs wrongly said it was not released. It is not used here, and the two
+     correspondences have not been compared. The release ships no configuration for the G1 with Inspire hands used
+     here, though it accepts other robot models.
    - Packaged table: coverage median 2.4 mm in both directions, and 97.3% of slots on an anatomically expected link.
      Every other slot lies within 4.2 cm of the joint between its link and an expected one.
    - Rebuild with `dualretarget build-correspondence` (about 10 min on a CPU). A rebuild reproduces the SMPL-X side

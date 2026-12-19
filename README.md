@@ -154,8 +154,10 @@ Inferred:
 - the source floor height;
 - two numerical tolerances.
 
-Deviations, forced by what is not available:
-- **Correspondence:** UMR's learned network is not released, so UMR's losses are optimised directly.
+Deviations from the paper:
+- **Correspondence:** UMR's losses are optimised directly instead of using UMR's learned network. UMR's official code
+  ([hanyang9/UMR](https://github.com/hanyang9/UMR), MIT, September 2026) includes that network, but this package does
+  not use it, and the two have not been compared. Earlier versions wrongly said it was not released.
 - **Hands:** the paper's G1 has no actuated hands, so the Inspire hands are held open.
 - **Frame rate:** 50 Hz instead of 30 Hz.
 
