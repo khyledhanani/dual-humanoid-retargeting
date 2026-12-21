@@ -15,6 +15,7 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+from scipy.spatial.distance import cdist
 
 ASSET_DIR = Path(__file__).resolve().parent / "assets" / "g1_inspire"
 PARTNER = "partner_"
@@ -222,22 +223,27 @@ class DualG1:
         mujoco.mj_forward(self.model, d)
 
     # ------------------------------------------------------------------ geometry
-    def _candidate_pairs(self, cutoff: float):
-        pa = self.data.geom_xpos[self.geoms[0]]
-        pb = self.data.geom_xpos[self.geoms[1]]
-        diff = pa[:, None, :] - pb[None, :, :]
-        ia, ib = np.nonzero(np.sqrt(np.sum(diff * diff, axis=-1)) <= self._pair_rsum + cutoff)
-        return [(int(self.geoms[0][a]), int(self.geoms[1][b])) for a, b in zip(ia, ib)]
-
     def min_robot_distance(self) -> float:
-        """Smallest signed distance (m) between any geom of robot A and any geom of robot B, capped at 0.2 m.
+        """Minimum signed A-B distance on the original MuJoCo geoms, capped at 0.2 m."""
+        p = self.data.geom_xpos
+        ga, gb = self.geoms
+        # A pair of disjoint bounding spheres provides a lower bound on the gap.
+        # Never use a sphere estimate to discard a possible penetration.
+        bound = (cdist(p[ga], p[gb]) - self._pair_rsum).ravel()
+        first = bound.argmin()
+        guard = 1e-9
+        if bound[first] > 0.2 + guard:
+            return 0.2
 
-        Negative values are penetration depths.
-        """
-        for cutoff in (0.01, 0.2):
-            dmin = 0.2
-            for ga, gb in self._candidate_pairs(cutoff):
-                dmin = min(dmin, mujoco.mj_geomDistance(self.model, self.data, ga, gb, 0.2, self._fromto))
-            if dmin <= cutoff:
-                return float(dmin)
-        return 0.2
+        def distance(index):
+            a, b = divmod(int(index), len(gb))
+            return mujoco.mj_geomDistance(self.model, self.data, int(ga[a]), int(gb[b]), 0.2, self._fromto)
+
+        best = distance(first)
+        bound[first] = np.inf
+        remaining = np.flatnonzero(bound <= max(best, 0.0) + guard)
+        for index in remaining[bound[remaining].argsort()]:
+            if bound[index] > max(best, 0.0) + guard:
+                break
+            best = min(best, distance(index))
+        return float(best)

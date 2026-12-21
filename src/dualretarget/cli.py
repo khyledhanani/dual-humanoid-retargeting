@@ -19,7 +19,7 @@ def _progress(every: int):
 def _make_solver(a):
     if a.method == "scar":
         from .scar import SCAR, SCARConfig
-        return SCAR(smplx_model=a.smplx, config=SCARConfig())
+        return SCAR(smplx_model=a.smplx, config=SCARConfig(), device=a.device, batch_size=a.batch_size)
     from .rhythm import Rhythm, RhythmConfig
     return Rhythm(RhythmConfig.literal() if a.literal else RhythmConfig(gamma=a.gamma))
 
@@ -46,6 +46,17 @@ def _retarget_one(job) -> str:
 def cmd_retarget(a) -> None:
     if a.method == "scar" and not a.smplx:
         sys.exit("SCAR needs the SMPL-X models: --smplx folder/with/SMPLX_NEUTRAL.npz (+ SMPLX_MALE/FEMALE.npz)")
+    if a.device == "cuda":
+        if a.method != "scar":
+            sys.exit("--device cuda requires scar")
+        from .human.interx import InterXPair
+        solver = _make_solver(a)
+        pairs = [InterXPair.load(a.data, rid) for rid in a.recordings]
+        for result in solver.retarget_batch(pairs, n_frames=a.frames, start=a.start):
+            rid = result.metadata["recording_id"]
+            path = result.save(Path(a.out) / f"{rid}_{result.method}.npz")
+            print(f"{rid}: {len(result)} frames, valid {100 * result.valid_fraction:.1f}% -> {path}", flush=True)
+        return
     workers = min(a.workers, len(a.recordings))
     if workers <= 1:
         solver = _make_solver(a)
@@ -124,6 +135,8 @@ def main(argv=None) -> None:
     p.add_argument("--literal", action="store_true", help="Rhythm exactly as published (no corrections)")
     p.add_argument("--gamma", type=float, default=5.0, help="Rhythm cross-edge decay (1/m)")
     p.add_argument("--log-every", type=int, default=0, help="print solver progress every N frames")
+    p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--workers", type=int, default=1,
                    help="solve this many recordings at once, one single-threaded process each (e.g. one per core)")
     p.set_defaults(func=cmd_retarget)

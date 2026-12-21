@@ -58,3 +58,25 @@ def test_run_parallel_keeps_task_order():
     tasks = [-5, -1, -3, -2, -4]
     assert list(run_parallel(abs, tasks, 2, ordered=True)) == [5, 1, 3, 2, 4]
     assert sorted(run_parallel(abs, tasks, 2)) == [1, 2, 3, 4, 5]
+
+
+def test_distance_bounds_match_exhaustive_queries(robot):
+    rng = np.random.default_rng(27)
+    for separation in (0.13, 0.28, 0.41, 0.57, 0.8, 1.5):
+        robot.forward(random_state(robot, rng, separation))
+        expected = min(mujoco.mj_geomDistance(robot.model, robot.data, int(a), int(b), 0.2, None)
+                       for a in robot.geoms[0] for b in robot.geoms[1])
+        assert robot.min_robot_distance() == expected
+
+
+def test_replay_empty_constraint_set(monkeypatch):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples"))
+    from check_scar_gpu import replay
+
+    excess = iter([-np.inf, 0.005, np.nextafter(0.005, np.inf), np.inf, np.nan])
+    solver = SimpleNamespace(config=SimpleNamespace(acceptance_tol=0.005), violation=lambda q, prev: next(excess))
+    _, invalid = replay(solver, SimpleNamespace(qpos=np.zeros((5, 120))), 0)
+    assert invalid.tolist() == [False, False, True, True, True]

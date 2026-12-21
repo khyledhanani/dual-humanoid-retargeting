@@ -10,7 +10,8 @@
 from .human import InterXPair, SMPLXBody
 from .result import RetargetResult
 from .rhythm import Rhythm, RhythmConfig
-from .scar import SCAR, SCARConfig
+from .scar import SCAR, SCARGPU, SCARConfig
 
 __version__ = "0.3.0"
-__all__ = ["InterXPair", "RetargetResult", "Rhythm", "RhythmConfig", "SCAR", "SCARConfig", "SMPLXBody", "__version__"]
+__all__ = ["InterXPair", "RetargetResult", "Rhythm", "RhythmConfig", "SCAR", "SCARConfig", "SCARGPU",
+           "SMPLXBody", "__version__"]

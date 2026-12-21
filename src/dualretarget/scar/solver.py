@@ -37,10 +37,21 @@ class SCAR:
 
     method = "scar"
 
+    def __new__(cls, *args, device="cpu", **kwargs):
+        if device not in ("cpu", "cuda"):
+            raise ValueError("device must be cpu or cuda")
+        if cls is SCAR and device == "cuda":
+            from .gpu import SCARGPU
+            cls = SCARGPU
+        return super().__new__(cls)
+
     def __init__(self, smplx_model: str | Path | SMPLXBody | None = None, config: SCARConfig | None = None,
-                 correspondence: SurfaceCorrespondence | None = None):
+                 correspondence: SurfaceCorrespondence | None = None, *, device="cpu", batch_size=256):
         """``smplx_model``: the SMPL-X folder or SMPLX_NEUTRAL.npz in it (see ``SMPLXBody``), or a loaded
         ``SMPLXBody``. Needed to prepare sources from Inter-X."""
+        if batch_size < 1:
+            raise ValueError("batch_size must be positive")
+        self.device, self.batch_size = device, batch_size
         self.config = cfg = config or SCARConfig()
         if smplx_model is None or isinstance(smplx_model, SMPLXBody):
             self.body = smplx_model

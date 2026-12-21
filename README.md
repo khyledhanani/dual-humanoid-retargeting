@@ -77,8 +77,13 @@ dualretarget view results/G005T002A011R002_scar.npz --loop          # MuJoCo vie
 ```
 
 On one CPU core both methods take about 0.1 s per frame, so 25-75 s for a 5-15 s interaction. `--workers N` solves
-several recordings at once, one process each; allow 1-2 GB of RAM per worker. The solvers run on the CPU: the QP is
-only about a quarter of the time, and the rest is per-frame work on a few thousand points, too little to fill a GPU.
+several recordings at once, one process each. Allow 1-2 GB of RAM per worker.
+
+SCAR also has an [experimental CUDA backend](docs/scar_gpu.md) for batches of recordings. Install the
+`gpu` extra with a CUDA-enabled PyTorch build and pass `--device cuda --batch-size 24` to `retarget scar`.
+Frames stay sequential within each recording. The CPU solver remains the reference for reproducibility.
+[Benchmark 256 distinct clips](examples/benchmark_scar_distinct.py) from raw inputs to saved trajectories
+and use `--reference` to check every output field against a previous run.
 
 ## Output
 

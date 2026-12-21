@@ -29,6 +29,7 @@ Repository = "https://github.com/khyledhanani/dual-humanoid-retargeting"
 Documentation = "https://github.com/khyledhanani/dual-humanoid-retargeting/tree/main/docs"
 
 [project.optional-dependencies]
+gpu = ["warp-lang", "mujoco-warp"]
 build = ["trimesh>=4.0"]
 dev = ["pytest>=7", "ruff>=0.4"]
 

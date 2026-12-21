@@ -46,13 +46,13 @@ def rodrigues(aa: torch.Tensor) -> torch.Tensor:
     """Axis-angle (..., 3) -> rotation matrices (..., 3, 3)."""
     th = aa.norm(dim=-1, keepdim=True).clamp_min(1e-8)
     k = aa / th
-    K = torch.zeros(aa.shape[:-1] + (3, 3), dtype=aa.dtype)
+    K = torch.zeros(aa.shape[:-1] + (3, 3), dtype=aa.dtype, device=aa.device)
     K[..., 0, 1], K[..., 0, 2], K[..., 1, 2] = -k[..., 2], k[..., 1], -k[..., 0]
     K = K - K.transpose(-1, -2)
     s, c = torch.sin(th)[..., None], torch.cos(th)[..., None]
-    R = torch.eye(3, dtype=aa.dtype) + s * K + (1 - c) * K @ K
+    R = torch.eye(3, dtype=aa.dtype, device=aa.device) + s * K + (1 - c) * K @ K
     small = (aa.norm(dim=-1) < 1e-8)[..., None, None]
-    return torch.where(small, torch.eye(3, dtype=aa.dtype).expand_as(R), R)
+    return torch.where(small, torch.eye(3, dtype=aa.dtype, device=aa.device).expand_as(R), R)
 
 
 def source_frames(start: int, n: int, n_src: int):
@@ -102,7 +102,9 @@ class SMPLXBody:
     the neutral model and shared by all three.
     """
 
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, device="cpu"):
+        self.device = device
+        self._levels = {}
         path = Path(path).expanduser()
         neutral = path / MODEL_FILES["neutral"] if path.is_dir() else path
         if not neutral.exists():
@@ -176,15 +178,42 @@ class SMPLXBody:
         v = to_canon(vs.numpy())
         return v, float(v[:, 2].max() - v[:, 2].min())
 
-    def lbs(self, betas, root, body, lhand, rhand, trans, chunk=64, gender: str = "neutral"):
-        """Posed vertices (T, V, 3) and joints (T, 55, 3), float32, SMPL-X frame (y-up)."""
+    def lbs(self, betas, root, body, lhand, rhand, trans, chunk=64, gender: str = "neutral", *,
+            tensors=False, rest=None):
+        """Posed vertices (T, V, 3) and joints (T, 55, 3), float32, SMPL-X frame (y-up).
+
+        Pass the matching ``shaped`` result as ``rest`` to reuse it over chunks of one actor.
+        """
         m = self.model(gender)
-        vs, J = self.shaped(betas, gender)
-        vs32, J32 = vs.float(), J.float()
+        vs, J = self.shaped(betas, gender) if rest is None else rest
+        device = self.device
+        vs32, J32 = vs.float().to(device), J.float().to(device)
         T = len(root)
-        out = np.empty((T, self.nv, 3), np.float32)
-        jout = np.empty((T, 55, 3), np.float32)
-        eye = torch.eye(3)
+        if tensors:
+            if not hasattr(m, "_cuda_arrays") or m._cuda_arrays[0].device != vs32.device:
+                m._cuda_arrays = m.posedirs.to(device), m.weights.to(device)
+            posedirs, weights = m._cuda_arrays
+            out = vs32.new_empty((T, self.nv, 3))
+            jout = J32.new_empty((T, 55, 3))
+            # Evaluate siblings together, keeping the parent's multiplication order.
+            if vs32.device not in self._levels:
+                depth = np.zeros(len(self.parents), int)
+                for j, parent in enumerate(self.parents[1:], 1):
+                    depth[j] = depth[parent] + 1
+                indices = torch.as_tensor(self.parents, device=device)
+                levels = []
+                for d in range(1, depth.max() + 1):
+                    ids = torch.as_tensor(np.flatnonzero(depth == d), device=device)
+                    levels.append((ids, indices[ids]))
+                self._levels[vs32.device] = indices, levels
+            indices, levels = self._levels[vs32.device]
+            offsets = J32.clone()
+            offsets[1:] -= J32[indices[1:]]
+        else:
+            posedirs, weights = m.posedirs.to(device), m.weights.to(device)
+            out = np.empty((T, self.nv, 3), np.float32)
+            jout = np.empty((T, 55, 3), np.float32)
+        eye = torch.eye(3, device=device)
         for s in range(0, T, chunk):
             e = min(T, s + chunk)
             n = e - s
@@ -193,24 +222,35 @@ class SMPLXBody:
             aa[:, 1:22] = torch.as_tensor(body[s:e], dtype=torch.float32).reshape(n, 21, 3)
             aa[:, 25:40] = torch.as_tensor(lhand[s:e], dtype=torch.float32).reshape(n, 15, 3)
             aa[:, 40:55] = torch.as_tensor(rhand[s:e], dtype=torch.float32).reshape(n, 15, 3)
-            R = rodrigues(aa.double()).float()                               # (n, 55, 3, 3)
+            R = rodrigues(aa.to(device).double()).float()                               # (n, 55, 3, 3)
             pose_feature = (R[:, 1:] - eye).reshape(n, 486)
-            vp = vs32[None] + (pose_feature @ m.posedirs).reshape(n, self.nv, 3)
-            G = torch.zeros(n, 55, 4, 4)
-            for j in range(55):
-                Tl = torch.eye(4).repeat(n, 1, 1)
-                Tl[:, :3, :3] = R[:, j]
-                p = self.parents[j]
-                Tl[:, :3, 3] = J32[j] - (J32[p] if p >= 0 else 0)
-                G[:, j] = Tl if p < 0 else G[:, p] @ Tl
+            vp = vs32[None] + (pose_feature @ posedirs).reshape(n, self.nv, 3)
+            if tensors:
+                G = torch.eye(4, device=device).repeat(n, 55, 1, 1)
+                G[:, :, :3, :3] = R
+                G[:, :, :3, 3] = offsets
+                for ids, parents in levels:
+                    G[:, ids] = G[:, parents] @ G[:, ids]
+            else:
+                G = torch.zeros(n, 55, 4, 4, device=device)
+                for j in range(55):
+                    Tl = torch.eye(4, device=device).repeat(n, 1, 1)
+                    Tl[:, :3, :3] = R[:, j]
+                    p = self.parents[j]
+                    Tl[:, :3, 3] = J32[j] - (J32[p] if p >= 0 else 0)
+                    G[:, j] = Tl if p < 0 else G[:, p] @ Tl
             jpos = G[:, :, :3, 3].clone()
             A = G.clone()
             A[:, :, :3, 3] -= torch.einsum("tjab,jb->tja", G[:, :, :3, :3], J32)
-            Tv = torch.einsum("vj,tjab->tvab", m.weights, A)
+            Tv = torch.einsum("vj,tjab->tvab", weights, A)
             v = torch.einsum("tvab,tvb->tva", Tv[..., :3, :3], vp) + Tv[..., :3, 3]
-            tr = torch.as_tensor(trans[s:e], dtype=torch.float32)[:, None]
-            out[s:e] = (v + tr).numpy()
-            jout[s:e] = (jpos + tr).numpy()
+            tr = torch.as_tensor(trans[s:e], dtype=torch.float32, device=device)[:, None]
+            if tensors:
+                out[s:e] = v + tr
+                jout[s:e] = jpos + tr
+            else:
+                out[s:e] = (v + tr).cpu().numpy()
+                jout[s:e] = (jpos + tr).cpu().numpy()
         return out, jout
 
     def posed_window(self, actor: dict, start: int, n: int):
@@ -227,15 +267,20 @@ class SMPLXBody:
         Jt = j[a] * (1 - ww) + j[b] * ww
         return to_canon(V), to_canon(Jt)
 
-    def floor_height(self, actors, stride: int = 4) -> float:
+    def floor_height(self, actors, stride: int = 4, *, tensors=False, rest=None) -> float:
         """2nd percentile over the whole recording of the per-frame lowest foot vertex, over both people."""
         foot = np.isin(self.vertex_region, [REGION_ID["L_Foot"], REGION_ID["R_Foot"]])
         lows = []
-        for a in actors:
+        for i, a in enumerate(actors):
             idx = np.arange(0, len(a["trans"]), stride)
             v, _ = self.lbs(a["betas"], a["root_orient"][idx], a["pose_body"][idx], a["pose_lhand"][idx],
-                            a["pose_rhand"][idx], a["trans"][idx], gender=gender_of(a))
-            lows.append(to_canon(v[:, foot])[..., 2].min(1))
+                            a["pose_rhand"][idx], a["trans"][idx], gender=gender_of(a),
+                            tensors=tensors, chunk=256 if tensors else 64, rest=rest[i] if rest is not None else None)
+            if tensors:
+                ids = torch.as_tensor(np.flatnonzero(foot), device=v.device)
+                lows.append(v[:, ids, 1].amin(1).cpu().numpy())
+            else:
+                lows.append(to_canon(v[:, foot])[..., 2].min(1))
         return float(np.percentile(np.concatenate(lows), 2))
 
 

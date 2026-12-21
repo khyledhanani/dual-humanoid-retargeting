@@ -39,20 +39,23 @@ class RetargetResult:
     # ------------------------------------------------------------------ construction
     @classmethod
     def from_solution(cls, method: str, robot: DualG1, qpos: np.ndarray, hand_a, hand_b,
-                      diagnostics: dict) -> RetargetResult:
+                      diagnostics: dict, *, distances: np.ndarray | None = None) -> RetargetResult:
         Q = np.asarray(qpos)
         pq = robot.partner_q
-        dist = []
-        for q in Q:
-            robot.forward(q)
-            dist.append(robot.min_robot_distance())
+        if distances is None:
+            distances = np.empty(len(Q))
+            for i, q in enumerate(Q):
+                robot.forward(q)
+                distances[i] = robot.min_robot_distance()
+        elif distances.shape != (len(Q),):
+            raise ValueError("Expected one minimum distance per pose")
         quat_xyzw = np.stack([Q[:, [4, 5, 6, 3]], Q[:, [pq + 4, pq + 5, pq + 6, pq + 3]]], 1)
         return cls(method=method,
                    root_pos=np.stack([Q[:, 0:3], Q[:, pq:pq + 3]], 1).astype(np.float32),
                    root_quat_xyzw=quat_xyzw.astype(np.float32),
                    joints=np.stack([Q[:, robot.q_ids[0]], Q[:, robot.q_ids[1]]], 1).astype(np.float32),
                    hands=np.stack([np.asarray(hand_a, np.float32), np.asarray(hand_b, np.float32)], 1),
-                   qpos=Q, min_robot_distance=np.array(dist), diagnostics=dict(diagnostics),
+                   qpos=Q, min_robot_distance=distances, diagnostics=dict(diagnostics),
                    metadata=dict(format_version=FORMAT_VERSION, joint_names=list(robot.joint_names),
                                  hand_actuated_names=list(robot.hands.actuated_names), fps=50))
 
