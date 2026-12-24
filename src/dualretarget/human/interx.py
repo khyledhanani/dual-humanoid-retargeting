@@ -42,10 +42,18 @@ def to_zup(xyz: np.ndarray) -> np.ndarray:
     return out
 
 
+def frame_count(n_source: int, source_dt: float = 1 / SOURCE_HZ, dt: float = DT) -> int:
+    """Number of frames at t = 0, dt, 2 dt, ... that ``n_source`` samples cover, an end exactly on a frame included.
+
+    Every count goes through here: the quotient of such an end can round to just below the whole number.
+    """
+    return int(np.floor((n_source - 1) * source_dt / dt + 1e-6)) + 1
+
+
 def resample(values: np.ndarray, source_dt: float, dt: float = DT) -> np.ndarray:
     """Linear interpolation along axis 0 onto t = 0, dt, 2 dt, ... (float32 output)."""
     time = np.arange(len(values)) * source_dt
-    target = np.arange(int(np.floor(time[-1] / dt)) + 1) * dt
+    target = np.arange(frame_count(len(values), source_dt, dt)) * dt
     flat = np.asarray(values).reshape(len(values), -1)
     return np.stack([np.interp(target, time, x) for x in flat.T], axis=-1).reshape(
         (len(target),) + values.shape[1:]).astype(np.float32)
@@ -88,7 +96,7 @@ class InterXPair:
         n = self.n_source_frames
         if self.skeleton is not None:
             n = min(n, len(self.skeleton[0]), len(self.skeleton[1]))
-        return int(np.floor((n - 1) / SOURCE_HZ / DT)) + 1
+        return frame_count(n)
 
     def require_skeleton(self) -> tuple[np.ndarray, np.ndarray]:
         if self.skeleton is None:
